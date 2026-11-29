@@ -475,6 +475,28 @@ h2 { letter-spacing: 0; }
 .home-tab[aria-selected="true"] .ui-icon { stroke: var(--ink); }
 .games-side-icon .ui-icon { width: 74%; height: 74%; }
 
+/* One Bahagian at a time: always a single, centred board */
+.match-category-grid.match-category-grid-single { grid-template-columns: minmax(0, 1fr); max-width: 760px; margin-inline: auto; }
+.match-category-grid.match-category-grid-single .match-category { grid-column: auto; }
+
+/* Phones: while playing, show only what helps answer */
+@media (max-width: 650px) {
+  body.in-game .site-header, body.in-game .site-footer { display: none; }
+  body.in-game .app-shell { min-height: 100vh; padding-top: 12px; padding-bottom: 28px; }
+  body.in-game .back-link { position: absolute; z-index: 5; top: 12px; left: 0; width: 46px; height: 46px; margin: 0; padding: 0; overflow: hidden; border-radius: 50%; color: transparent; font-size: 0; }
+  body.in-game .back-link::before { display: grid; width: 100%; height: 100%; place-items: center; color: var(--teal-dark); content: "←"; font-size: 22px; font-weight: 800; }
+  body.in-game .game-header { display: flex; min-height: 46px; flex-direction: row; align-items: center; gap: 10px; margin-bottom: 12px; padding-left: 60px; }
+  body.in-game .game-header .eyebrow, body.in-game .match-instructions { display: none; }
+  body.in-game .game-header h1 { margin: 0; font-size: 20px; line-height: 1.15; }
+  body.in-game .game-restart { width: 46px; min-height: 46px; flex: 0 0 auto; margin-left: auto; padding: 0; font-size: 20px; }
+  body.in-game .restart-text { display: none; }
+  body.in-game .game-progress { margin-bottom: 10px; }
+  body.in-game .match-feedback { min-height: 24px; margin-bottom: 10px; font-size: 16px; }
+  body.in-game .game-board { padding: 14px 12px; }
+  body.in-game .game-result { padding-top: 70px; }
+  body.in-game .app-shell { position: relative; }
+}
+
 /* "Cuba juga" suggestions on finish screens */
 .game-suggestions { width: 100%; max-width: 560px; margin: 30px auto 0; padding-top: 22px; border-top: 3px dashed rgba(43, 45, 66, 0.1); }
 .game-result .game-suggestions-title { margin: 0 0 12px; color: var(--muted); font-size: 16px; font-weight: 800; }

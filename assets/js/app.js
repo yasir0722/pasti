@@ -610,7 +610,7 @@ function renderSetOneGame() {
     <section class="game-page" aria-labelledby="game-title">
       <header class="game-header">
       <div><p class="eyebrow">${escapeHtml(gameSession.eyebrow)}</p><h1 id="game-title">${escapeHtml(gameSession.title)}</h1></div>
-        <button class="button secondary game-restart" id="game-restart" type="button">↻ Main semula</button>
+        <button class="button secondary game-restart" id="game-restart" type="button" aria-label="Main semula">↻<span class="restart-text"> Main semula</span></button>
       </header>
       <div class="game-progress" aria-label="Kemajuan permainan">
         <div><span>${escapeHtml(question.category)}</span><strong>${gameSession.index + 1} / ${gameSession.questions.length}</strong></div>
@@ -837,7 +837,7 @@ function renderWordMatchGame() {
     <section class="match-game-page" aria-labelledby="word-match-game-title">
       <header class="game-header">
         <div><p class="eyebrow">${escapeHtml(exercise.subject || "Bahasa Arab · Aktiviti padanan")}</p><h1 id="word-match-game-title">${escapeHtml(exercise.title)}</h1></div>
-        <button class="button secondary game-restart" id="word-match-restart" type="button">↻ Mula semula</button>
+        <button class="button secondary game-restart" id="word-match-restart" type="button" aria-label="Mula semula">↻<span class="restart-text"> Mula semula</span></button>
       </header>
       <p class="match-instructions">${escapeHtml(exercise.instructions || "Klik perkataan untuk dengar sebutannya, kemudian seret ke gambar yang betul. Pada telefon, sentuh perkataan kemudian sentuh gambarnya.")}</p>
       <div class="game-progress" aria-label="Kemajuan aktiviti">
@@ -1838,6 +1838,7 @@ function renderRoute() {
   const enteringGame = (route === "set-1-game" || isMathGame) && activeRoute !== route;
   const enteringWordMatch = route === "word-match" && activeRoute !== route;
   activeRoute = route;
+  document.body.classList.toggle("in-game", route === "set-1-game" || isMathGame || route === "word-match");
   stopAllAudio();
   if (enteringGame) gameSession = null;
   if (enteringWordMatch) wordMatchSession = null;
