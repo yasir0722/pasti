@@ -6,8 +6,33 @@ let gameSession = null;
 let wordMatchSession = null;
 let wordMatchAudio = null;
 let wordMatchAudioButton = null;
+let currentAudio = null;
+let audioToken = 0;
+
+// Only one sound at a time: every new playback stops whatever is already playing.
+function stopAllAudio() {
+  audioToken += 1;
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  stopWordMatchAudio();
+  document.querySelectorAll(".audio-card.is-playing").forEach((card) => card.classList.remove("is-playing"));
+}
+
+function createAudio(source) {
+  const audio = new Audio(source);
+  currentAudio = audio;
+  return audio;
+}
+
+function isSpeechInterrupted(event) {
+  return event?.error === "interrupted" || event?.error === "canceled";
+}
 let activeRoute = "";
 let activeHomeTab = "learn";
+let activeGameTab = "quiz";
 
 function readProgress() {
   try {
@@ -100,7 +125,7 @@ function createSetOneQuestions() {
     { word: "duck", icon: "🦆" },
     { word: "bug", icon: "🐞" },
     { word: "pen", icon: "🖊️" },
-    { word: "pill", icon: "💊" }
+    { word: "cup", icon: "🥤" }
   ];
   const countingItems = [
     { count: 1, icon: "🍓" },
@@ -346,7 +371,163 @@ function createMathAdditionQuestions() {
   })));
 }
 
+// Jawi worksheets turned into quiz games.
+const TABLE_SVG = '<svg class="game-svg-picture" viewBox="0 0 64 64" aria-hidden="true"><path d="M6 22h52l-4 7H10z" fill="#c98b5a" stroke="#2b2d42" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 29v26M51 29v26M20 29v18M44 29v18" stroke="#2b2d42" stroke-width="4" stroke-linecap="round"/><path d="M13 29v26M51 29v26M20 29v18M44 29v18" stroke="#c98b5a" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+function jawiQuestions(prefix, entries, build) {
+  return shuffle(entries.map((entry, index) => ({
+    id: `${prefix}-${index}`,
+    category: "Jawi",
+    showOptionAudio: false,
+    ...build(entry)
+  })));
+}
+
+function createJawiWordQuestions() {
+  const picture = (name, value) => (value.startsWith("<svg")
+    ? { id: name, label: name, picture: { svg: value } }
+    : { id: name, label: name, picture: { emoji: value } });
+  return jawiQuestions("jawi-word", [
+    { jawi: "بولو", answer: picture("bulu", "🪶"), other: picture("baju", "👕") },
+    { jawi: "ليڤس", answer: picture("lipas", "🪳"), other: picture("lapan", "8️⃣") },
+    { jawi: "ساوي", answer: picture("sawi", "🥬"), other: picture("susu", "🥛") },
+    { jawi: "توڤي", answer: picture("topi", "🧢"), other: picture("tali", "🪢") },
+    { jawi: "ميجا", answer: picture("meja", TABLE_SVG), other: picture("mata", "👀") },
+    { jawi: "كوڤي", answer: picture("kopi", "☕"), other: picture("kereta", "🚗") }
+  ], (entry) => ({
+    activity: "Baca perkataan Jawi",
+    prompt: "Baca perkataan Jawi ini. Pilih gambar yang betul.",
+    visual: { type: "script", value: entry.jawi, lang: "ms-Arab" },
+    options: shuffle([entry.answer, entry.other]),
+    answer: entry.answer.id
+  }));
+}
+
+function createJawiRhymeQuestions() {
+  const word = (jawi) => ({ id: jawi, label: jawi, lang: "ms-Arab" });
+  return jawiQuestions("jawi-rhyme", [
+    { target: "ساري", answer: "ڤاري", other: "ساتو" },
+    { target: "لاكو", answer: "توكو", other: "كولا" },
+    { target: "هاتي", answer: "تيتي", other: "تيرو" },
+    { target: "موكا", answer: "چوكا", other: "كامو" },
+    { target: "ساكو", answer: "ڤاكو", other: "ڤاسو" }
+  ], (entry) => ({
+    activity: "Suku kata akhir",
+    prompt: "Pilih perkataan yang suku kata akhirnya sama.",
+    visual: { type: "script", value: entry.target, lang: "ms-Arab" },
+    options: shuffle([word(entry.answer), word(entry.other)]),
+    answer: entry.answer
+  }));
+}
+
+function createJawiVowelQuestions() {
+  const vowels = ["ا", "اي", "او"].map((letter) => ({ id: letter, label: letter, lang: "ms-Arab" }));
+  return jawiQuestions("jawi-vowel", [
+    { word: "api", emoji: "🔥", answer: "ا" },
+    { word: "awan", emoji: "☁️", answer: "ا" },
+    { word: "ayam", emoji: "🐔", answer: "ا" },
+    { word: "itik", emoji: "🦆", answer: "اي" },
+    { word: "ikan", emoji: "🐟", answer: "اي" },
+    { word: "ular", emoji: "🐍", answer: "او" },
+    { word: "unta", emoji: "🐫", answer: "او" },
+    { word: "ubi", emoji: "🍠", answer: "او" },
+    { word: "ulat", emoji: "🐛", answer: "او" }
+  ], (entry) => ({
+    activity: "Vokal awal Jawi",
+    prompt: `${entry.word[0].toUpperCase()}${entry.word.slice(1)}. Pilih huruf vokal awal Jawi.`,
+    spokenPrompt: `${entry.word}. Apakah huruf vokal awal Jawi bagi ${entry.word}?`,
+    visual: { type: "emoji", value: entry.emoji, label: entry.word },
+    options: shuffle(vowels),
+    answer: entry.answer
+  }));
+}
+
+// Bahasa Melayu worksheets turned into quiz games.
+const TORCH_SVG = '<svg class="game-svg-picture" viewBox="0 0 64 64" role="img" aria-label="obor"><path d="M32 6c6 7 9 11 9 16a9 9 0 0 1-18 0c0-4 3-8 5-10 1 4 3 5 4 5-1-4 0-8 0-11z" fill="#ff8a3d" stroke="#2b2d42" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 18c2 3 3 5 3 7a3 3 0 0 1-6 0c0-2 1-4 3-7z" fill="#ffd23f"/><path d="M21 31h22l-3 7H24z" fill="#ffc93c" stroke="#2b2d42" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 38h12l-3 21a3 3 0 0 1-6 0z" fill="#b5835a" stroke="#2b2d42" stroke-width="2.5" stroke-linejoin="round"/><path d="M27 45h10M28 51h8" stroke="#2b2d42" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function bmPicture(entry) {
+  return entry.svg
+    ? { type: "svg", markup: entry.svg, label: entry.word }
+    : { type: "emoji", value: entry.emoji, label: entry.word };
+}
+
+function bmQuestions(prefix, entries, build) {
+  return shuffle(entries.map((entry) => ({
+    id: `${prefix}-${entry.word}`,
+    category: "Bahasa Melayu",
+    visual: bmPicture(entry),
+    options: shuffle(entry.choices.map((choice) => ({ id: choice, label: choice }))),
+    answer: entry.answer,
+    ...build(entry)
+  })));
+}
+
+function createBmWordChoiceQuestions() {
+  return bmQuestions("bm-word", [
+    { word: "buku", emoji: "📚", choices: ["baju", "buku"], answer: "buku" },
+    { word: "susu", emoji: "🥛", choices: ["susu", "sudu"], answer: "susu" },
+    { word: "keju", emoji: "🧀", choices: ["kera", "keju"], answer: "keju" },
+    { word: "ceri", emoji: "🍒", choices: ["curi", "ceri"], answer: "ceri" },
+    { word: "labu", emoji: "🎃", choices: ["labu", "lari"], answer: "labu" },
+    { word: "tiga", emoji: "3️⃣", choices: ["titi", "tiga"], answer: "tiga" }
+  ], () => ({
+    activity: "Baca perkataan",
+    prompt: "Pilih perkataan yang betul bagi gambar ini."
+  }));
+}
+
+function createBmInitialSoundQuestions() {
+  return bmQuestions("bm-initial", [
+    { word: "ayam", emoji: "🐔", choices: ["m", "a", "s"], answer: "a" },
+    { word: "bola", emoji: "⚽", choices: ["b", "t", "k"], answer: "b" },
+    { word: "cawan", emoji: "☕", choices: ["l", "p", "c"], answer: "c" },
+    { word: "dadu", emoji: "🎲", choices: ["r", "d", "n"], answer: "d" },
+    { word: "epal", emoji: "🍎", choices: ["w", "h", "e"], answer: "e" },
+    { word: "ikan", emoji: "🐟", choices: ["i", "z", "g"], answer: "i" },
+    { word: "obor", svg: TORCH_SVG, choices: ["y", "o", "f"], answer: "o" },
+    { word: "ular", emoji: "🐍", choices: ["c", "b", "u"], answer: "u" }
+  ], (entry) => ({
+    activity: "Bunyi awal",
+    prompt: `${entry.word[0].toUpperCase()}${entry.word.slice(1)}. Pilih huruf awal yang betul.`,
+    spokenPrompt: `${entry.word}. Apakah huruf awal bagi ${entry.word}?`
+  }));
+}
+
+function createBmVowelQuestions() {
+  return bmQuestions("bm-vowel", [
+    { word: "epal", emoji: "🍎", choices: ["e", "a"], answer: "e" },
+    { word: "obor", svg: TORCH_SVG, choices: ["u", "o"], answer: "o" },
+    { word: "unta", emoji: "🐫", choices: ["u", "i"], answer: "u" },
+    { word: "itik", emoji: "🦆", choices: ["a", "i"], answer: "i" },
+    { word: "arnab", emoji: "🐇", choices: ["a", "e"], answer: "a" },
+    { word: "ikan", emoji: "🐠", choices: ["a", "i", "u"], answer: "i" },
+    { word: "ayam", emoji: "🐓", choices: ["u", "e", "a"], answer: "a" },
+    { word: "ular", emoji: "🐍", choices: ["i", "u", "e"], answer: "u" },
+    { word: "otak", emoji: "🧠", choices: ["o", "a", "u"], answer: "o" },
+    { word: "awan", emoji: "☁️", choices: ["a", "e", "i"], answer: "a" }
+  ], (entry) => ({
+    activity: "Vokal awal",
+    prompt: `${entry.word[0].toUpperCase()}${entry.word.slice(1)}. Pilih huruf vokal awal.`,
+    spokenPrompt: `${entry.word}. Apakah huruf vokal awal bagi ${entry.word}?`
+  }));
+}
+
+function createBmSyllableQuestions() {
+  return bmQuestions("bm-syllable", [
+    { word: "sabun", emoji: "🧼", choices: ["si", "sa", "su"], answer: "sa" },
+    { word: "kapal", emoji: "🚢", choices: ["ka", "ki", "ku"], answer: "ka" },
+    { word: "bakul", emoji: "🧺", choices: ["bu", "bi", "ba"], answer: "ba" },
+    { word: "loceng", emoji: "🔔", choices: ["la", "lo", "li"], answer: "lo" },
+    { word: "labu", emoji: "🎃", choices: ["li", "lu", "la"], answer: "la" }
+  ], (entry) => ({
+    activity: "Suku kata awal",
+    prompt: `${entry.word[0].toUpperCase()}${entry.word.slice(1)}. Pilih suku kata awal.`,
+    spokenPrompt: `${entry.word}. Apakah suku kata awal bagi ${entry.word}?`
+  }));
+}
+
 function renderGameVisual(visual) {
+  if (visual.type === "svg") return visual.markup;
   if (visual.type === "image") {
     return `<img src="${escapeHtml(visual.src)}" alt="${escapeHtml(visual.alt)}" />`;
   }
@@ -379,6 +560,12 @@ function renderGameOption(option, question, isWrong) {
   const listenButton = question.showOptionAudio === false
     ? ""
     : `<button class="game-answer-listen" type="button" data-game-answer-listen="${escapeHtml(option.id)}" aria-label="Dengar jawapan ${escapeHtml(option.secondary || label)}">Dengar</button>`;
+  if (option.picture) {
+    const picture = option.picture.svg || `<span class="game-answer-emoji">${escapeHtml(option.picture.emoji)}</span>`;
+    return `<div class="game-answer-choice is-single">
+    <button class="game-answer is-picture${stateClass}" type="button" data-game-answer="${escapeHtml(option.id)}" aria-label="${escapeHtml(label)}"${disabled}>${picture}</button>
+  </div>`;
+  }
   return `<div class="game-answer-choice${listenButton ? "" : " is-single"}">
     <button class="game-answer${stateClass}" type="button" data-game-answer="${escapeHtml(option.id)}"${disabled}>
       ${shape}<span class="game-answer-label"${option.lang ? ` lang="${escapeHtml(option.lang)}"` : ""}>${escapeHtml(label)}</span>${option.secondary ? `<span class="game-answer-secondary">${escapeHtml(option.secondary)}</span>` : ""}
@@ -412,9 +599,9 @@ function renderSetOneGame() {
   const completed = gameSession.index;
   const progress = Math.round((completed / gameSession.questions.length) * 100);
   const feedback = gameSession.status === "correct"
-    ? "Bagus! Jawapan betul."
+    ? "🎉 Bagus! Jawapan betul."
     : gameSession.wrongAnswers.size
-      ? "Belum tepat. Cuba jawapan lain."
+      ? "💪 Hampir! Cuba jawapan lain."
       : "Pilih jawapan yang paling tepat.";
   const feedbackClass = gameSession.status === "correct" ? " is-correct" : gameSession.wrongAnswers.size ? " is-wrong" : "";
 
@@ -429,7 +616,7 @@ function renderSetOneGame() {
         <div><span>${escapeHtml(question.category)}</span><strong>${gameSession.index + 1} / ${gameSession.questions.length}</strong></div>
         <div class="game-progress-track" aria-hidden="true"><span style="width: ${progress}%"></span></div>
       </div>
-      <article class="game-board${gameSession.id.startsWith("math-") ? " is-number-game" : ""}">
+      <article class="game-board${question.options.length === 3 ? " is-number-game" : ""}">
         <div class="game-board-heading"><span>${escapeHtml(question.activity)}</span><button class="game-listen" id="game-question-listen" type="button">Dengar soalan</button></div>
         <div class="game-visual game-visual-${escapeHtml(question.visual.type)}">${renderGameVisual(question.visual)}</div>
         <h2>${escapeHtml(question.prompt)}</h2>
@@ -462,14 +649,16 @@ function renderSetOneGameResult() {
     <section class="game-page" aria-labelledby="game-result-title">
       <article class="game-board game-result">
         <p class="eyebrow">${escapeHtml(gameSession.completionLabel)}</p>
-        <div class="game-result-stars" aria-hidden="true">★ ★ ★</div>
+        <div class="game-result-stars" aria-hidden="true">⭐ ⭐ ⭐</div>
         <h1 id="game-result-title">${escapeHtml(gameSession.resultTitle || "Hebat bermain!")}</h1>
         <p>${gameSession.firstTryCorrect} daripada ${total} jawapan tepat pada cubaan pertama.</p>
         <p class="game-result-note">${escapeHtml(gameSession.replayNote || "Main lagi untuk susunan dan soalan yang baru.")}</p>
         <button class="button" id="game-play-again" type="button">↻ Main lagi</button>
+        ${renderGameSuggestions(gameSession.id === "set-1" ? "#set-1-game" : `#${gameSession.id}`)}
       </article>
     </section>`;
   document.querySelector("#game-play-again")?.addEventListener("click", restartCurrentQuiz);
+  celebrate();
 }
 
 function answerSetOneQuestion(answerId) {
@@ -484,6 +673,7 @@ function answerSetOneQuestion(answerId) {
     playGameFeedback(false);
   }
   renderSetOneGame();
+  if (gameSession.status === "correct") burstFrom(document.querySelector(".game-answer.is-correct"));
 }
 
 function nextSetOneQuestion() {
@@ -498,6 +688,62 @@ function nextSetOneQuestion() {
 function startSetOneGame() {
   gameSession = null;
   renderSetOneGame();
+}
+
+const bmQuizGames = {
+  "bm-word-game": () => ({
+    title: "Pilih Perkataan",
+    eyebrow: "Bahasa Melayu · Baca perkataan",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi dan baca setiap perkataan perlahan-lahan.",
+    questions: createBmWordChoiceQuestions()
+  }),
+  "bm-initial-game": () => ({
+    title: "Bunyi Awal",
+    eyebrow: "Bahasa Melayu · Huruf awal",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi dan sebut nama gambar dengan kuat.",
+    questions: createBmInitialSoundQuestions()
+  }),
+  "bm-vowel-game": () => ({
+    title: "Vokal Awal",
+    eyebrow: "Bahasa Melayu · Huruf vokal",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi untuk berlatih huruf vokal a, e, i, o, u.",
+    questions: createBmVowelQuestions()
+  }),
+  "jawi-word-game": () => ({
+    title: "Baca Jawi",
+    eyebrow: "Jawi · Baca perkataan",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi dan baca setiap huruf Jawi dari kanan ke kiri.",
+    questions: createJawiWordQuestions()
+  }),
+  "jawi-rhyme-game": () => ({
+    title: "Suku Kata Akhir",
+    eyebrow: "Jawi · Suku kata akhir",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi dan lihat huruf di hujung perkataan.",
+    questions: createJawiRhymeQuestions()
+  }),
+  "jawi-vowel-game": () => ({
+    title: "Vokal Awal Jawi",
+    eyebrow: "Jawi · Huruf vokal",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi untuk berlatih huruf vokal Jawi.",
+    questions: createJawiVowelQuestions()
+  }),
+  "bm-syllable-game": () => ({
+    title: "Suku Kata Awal",
+    eyebrow: "Bahasa Melayu · Suku kata",
+    completionLabel: "Permainan selesai",
+    replayNote: "Main lagi dan tepuk setiap suku kata.",
+    questions: createBmSyllableQuestions()
+  })
+};
+
+function isQuizGameRoute(route) {
+  return route === "math-counting-game" || route === "math-addition-game" || route in bmQuizGames;
 }
 
 function startMathGame(gameId) {
@@ -517,8 +763,9 @@ function startMathGame(gameId) {
       questions: createMathAdditionQuestions()
     }
   };
-  const game = games[gameId];
-  if (!game) return;
+  const buildGame = games[gameId] ? () => games[gameId] : bmQuizGames[gameId];
+  if (!buildGame) return;
+  const game = buildGame();
   gameSession = {
     id: gameId,
     ...game,
@@ -532,7 +779,7 @@ function startMathGame(gameId) {
 }
 
 function restartCurrentQuiz() {
-  if (gameSession?.id === "math-counting-game" || gameSession?.id === "math-addition-game") {
+  if (gameSession && isQuizGameRoute(gameSession.id)) {
     startMathGame(gameSession.id);
   } else {
     startSetOneGame();
@@ -609,6 +856,9 @@ function renderWordMatchGame() {
       const item = getWordMatchItem(button.dataset.categoryId, button.dataset.matchWord);
       selectWordMatch(button.dataset.categoryId, button.dataset.matchWord);
       if (item?.audio) playWordMatchAudio(item, button);
+      else if (item?.word && wordMatchSession.exercise.language && wordMatchSession.exercise.language !== "ar") {
+        speakGameText(item.word, wordMatchSession.exercise.language === "en" ? "en-US" : "ms-MY", null, "");
+      }
     });
     button.addEventListener("dragstart", (event) => {
       if (wordMatchSession.matches[button.dataset.matchWord]) {
@@ -655,8 +905,8 @@ function playWordMatchAudio(item, button) {
     return;
   }
 
-  stopWordMatchAudio();
-  const audio = new Audio(item.audio);
+  stopAllAudio();
+  const audio = createAudio(item.audio);
   wordMatchAudio = audio;
   wordMatchAudioButton = button;
   button.classList.add("is-speaking");
@@ -767,7 +1017,7 @@ function tryWordMatch(categoryId, targetId, draggedWord = null) {
     return;
   }
   if (selectedWord.itemId !== targetId) {
-    wordMatchSession.feedback = "Belum tepat. Cuba padanan lain.";
+    wordMatchSession.feedback = "💪 Hampir! Cuba padanan lain.";
     wordMatchSession.feedbackTone = "wrong";
     playGameFeedback(false);
     updateWordMatchFeedback();
@@ -779,10 +1029,14 @@ function tryWordMatch(categoryId, targetId, draggedWord = null) {
   const item = wordMatchSession.exercise.categories
     .find((category) => category.id === categoryId)
     .items.find((entry) => entry.id === targetId);
-  wordMatchSession.feedback = `Bagus! Padanan betul: ${item.word || item.arabic} — ${item.meaning}.`;
+  const matchedWord = item.word || item.arabic;
+  wordMatchSession.feedback = item.meaning && item.meaning !== matchedWord
+    ? `🎉 Bagus! Padanan betul: ${matchedWord} — ${item.meaning}.`
+    : `🎉 Bagus! Padanan betul: ${matchedWord}.`;
   wordMatchSession.feedbackTone = "correct";
   playGameFeedback(true);
   renderWordMatchGame();
+  burstFrom(document.querySelector(`[data-category-id="${categoryId}"][data-match-target="${targetId}"]`), 28);
 }
 
 function updateWordMatchFeedback() {
@@ -829,7 +1083,7 @@ function renderWordMatchCategoryComplete() {
     <section class="match-game-page" aria-labelledby="word-match-section-title">
       <article class="game-board game-result match-category-result">
         <p class="eyebrow">Bahagian ${categoryIndex + 1} selesai</p>
-        <div class="game-result-stars" aria-hidden="true">★ ★ ★</div>
+        <div class="game-result-stars" aria-hidden="true">⭐ ⭐ ⭐</div>
         <h1 id="word-match-section-title">${escapeHtml(category.title)} selesai!</h1>
         <p>Semua ${category.items.length} perkataan sudah dipadankan dengan betul.</p>
         <p class="game-result-note">${isLastCategory ? "Hebat! Semua bahagian sudah selesai." : "Bagus! Bersedia untuk bahagian seterusnya."}</p>
@@ -848,6 +1102,7 @@ function renderWordMatchCategoryComplete() {
     wordMatchSession.feedbackTone = "";
     renderWordMatchGame();
   });
+  celebrate();
 }
 
 function renderWordMatchResult() {
@@ -858,19 +1113,21 @@ function renderWordMatchResult() {
     <section class="match-game-page" aria-labelledby="word-match-result-title">
       <article class="game-board game-result">
         <p class="eyebrow">Aktiviti selesai</p>
-        <div class="game-result-stars" aria-hidden="true">★ ★ ★</div>
+        <div class="game-result-stars" aria-hidden="true">⭐ ⭐ ⭐</div>
         <h1 id="word-match-result-title">Syabas, semua sepadan!</h1>
         <p>Semua ${total} perkataan dalam ${exercise.categories.length} bahagian berjaya dipadankan.</p>
         <p class="game-result-note">Main lagi untuk cuba susunan yang baharu.</p>
         <button class="button" id="word-match-play-again" type="button">↻ Main lagi</button>
+        ${renderGameSuggestions(`#word-match/${exercise.id}`)}
       </article>
     </section>`;
   document.querySelector("#word-match-play-again")?.addEventListener("click", () => startWordMatchGame(exercise.id));
+  celebrate();
 }
 
 function playGameQuestionAudio(question, button) {
   const language = question.category === "English" ? "en-US" : "ms-MY";
-  speakGameText(question.prompt, language, button, "Dengar soalan");
+  speakGameText(question.spokenPrompt || question.prompt, language, button, "Dengar soalan");
 }
 
 function playGameAnswerAudio(question, option, button) {
@@ -890,16 +1147,17 @@ function playGameAnswerAudio(question, option, button) {
 }
 
 function playGameAudioFile(source, button) {
-  const audio = new Audio(source);
+  stopAllAudio();
+  const audio = createAudio(source);
   if (button) button.textContent = "Mendengar";
   audio.addEventListener("ended", () => {
     if (button) button.textContent = "Dengar";
   }, { once: true });
   audio.addEventListener("error", () => {
-    showAudioError(button);
+    if (currentAudio === audio) showAudioError(button);
   }, { once: true });
   audio.play().catch(() => {
-    showAudioError(button);
+    if (currentAudio === audio) showAudioError(button);
   });
 }
 
@@ -908,7 +1166,7 @@ function speakGameText(text, language, button, idleLabel) {
     showAudioError(button);
     return;
   }
-  window.speechSynthesis.cancel();
+  stopAllAudio();
   const utterance = new SpeechSynthesisUtterance(text);
   const voice = language.startsWith("ms") ? getMalayVoice() : getVoice(language);
   if (voice) utterance.voice = voice;
@@ -917,7 +1175,10 @@ function speakGameText(text, language, button, idleLabel) {
   utterance.pitch = 1;
   utterance.onstart = () => { if (button) button.textContent = "Mendengar"; };
   utterance.onend = () => { if (button) button.textContent = idleLabel; };
-  utterance.onerror = () => showAudioError(button, idleLabel);
+  utterance.onerror = (event) => {
+    if (isSpeechInterrupted(event)) { if (button) button.textContent = idleLabel; return; }
+    showAudioError(button, idleLabel);
+  };
   window.speechSynthesis.speak(utterance);
 }
 
@@ -931,24 +1192,286 @@ function showAudioError(button, idleLabel = "Dengar") {
   }, 2200);
 }
 
-function playGameFeedback(isCorrect) {
+// ---------- Sound effects & confetti ----------
+const soundKey = "pasti-sound-v1";
+let soundOn = readSoundSetting();
+let sharedAudioContext = null;
+
+function readSoundSetting() {
+  try {
+    return localStorage.getItem(soundKey) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function setSoundOn(value) {
+  soundOn = value;
+  try { localStorage.setItem(soundKey, value ? "on" : "off"); } catch { /* storage unavailable */ }
+  updateSoundToggle();
+}
+
+function getAudioContext() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return;
-  const audioContext = new AudioContextClass();
-  const start = audioContext.currentTime;
-  const notes = isCorrect ? [[880, 0], [1320, 0.12]] : [[220, 0]];
-  notes.forEach(([frequency, offset]) => {
+  if (!AudioContextClass) return null;
+  if (!sharedAudioContext) sharedAudioContext = new AudioContextClass();
+  if (sharedAudioContext.state === "suspended") sharedAudioContext.resume();
+  return sharedAudioContext;
+}
+
+// notes: [frequency, startOffsetSeconds, durationSeconds]
+function playTones(notes, { type = "sine", volume = 0.12 } = {}) {
+  if (!soundOn) return;
+  const audioContext = getAudioContext();
+  if (!audioContext) return;
+  const start = audioContext.currentTime + 0.01;
+  notes.forEach(([frequency, offset, duration = 0.2]) => {
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
-    oscillator.type = isCorrect ? "sine" : "triangle";
+    oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start + offset);
     gain.gain.setValueAtTime(0.0001, start + offset);
-    gain.gain.exponentialRampToValueAtTime(isCorrect ? 0.13 : 0.08, start + offset + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.22);
+    gain.gain.exponentialRampToValueAtTime(volume, start + offset + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + duration);
     oscillator.connect(gain).connect(audioContext.destination);
     oscillator.start(start + offset);
-    oscillator.stop(start + offset + 0.24);
+    oscillator.stop(start + offset + duration + 0.02);
   });
+}
+
+function playGameFeedback(isCorrect) {
+  if (isCorrect) {
+    // Bright "ding-ding-ding" (C6, E6, G6) with a soft sparkle on top.
+    playTones([[1047, 0, 0.18], [1319, 0.08, 0.18], [1568, 0.16, 0.3]], { type: "sine", volume: 0.13 });
+    playTones([[3136, 0.2, 0.12], [2637, 0.26, 0.14]], { type: "sine", volume: 0.035 });
+  } else {
+    // Gentle, friendly "boo-oop" — never harsh.
+    playTones([[392, 0, 0.16], [330, 0.13, 0.24]], { type: "triangle", volume: 0.09 });
+  }
+}
+
+function playCelebration() {
+  // Little fanfare: C5 E5 G5 C6, then a happy chord.
+  playTones([[523, 0, 0.16], [659, 0.12, 0.16], [784, 0.24, 0.16], [1047, 0.36, 0.3]], { type: "triangle", volume: 0.14 });
+  playTones([[523, 0.62, 0.7], [659, 0.62, 0.7], [784, 0.62, 0.7], [1047, 0.62, 0.8]], { type: "sine", volume: 0.07 });
+  playTones([[2093, 0.7, 0.12], [2637, 0.8, 0.12], [3136, 0.9, 0.16]], { type: "sine", volume: 0.03 });
+}
+
+const confettiColors = ["#ff6b8b", "#ffc93c", "#4cc9f0", "#34c47c", "#9b5de5", "#ff9f80"];
+let confettiCanvas = null;
+let confettiPieces = [];
+let confettiFrame = null;
+
+function prefersReducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function launchConfetti({ x = window.innerWidth / 2, y = window.innerHeight / 3, count = 40, spread = Math.PI * 0.9, power = 9, fromTop = false } = {}) {
+  if (prefersReducedMotion()) return;
+  if (!confettiCanvas) {
+    confettiCanvas = document.createElement("canvas");
+    confettiCanvas.className = "confetti-canvas";
+    confettiCanvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(confettiCanvas);
+  }
+  const ratio = window.devicePixelRatio || 1;
+  confettiCanvas.width = window.innerWidth * ratio;
+  confettiCanvas.height = window.innerHeight * ratio;
+  for (let index = 0; index < count; index += 1) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * spread;
+    const speed = power * (0.55 + Math.random() * 0.6);
+    confettiPieces.push({
+      x: fromTop ? Math.random() * window.innerWidth : x,
+      y: fromTop ? -20 - Math.random() * window.innerHeight * 0.4 : y,
+      vx: fromTop ? (Math.random() - 0.5) * 3 : Math.cos(angle) * speed,
+      vy: fromTop ? 2 + Math.random() * 3 : Math.sin(angle) * speed,
+      size: 6 + Math.random() * 6,
+      color: confettiColors[Math.floor(Math.random() * confettiColors.length)],
+      rotation: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.3,
+      shape: Math.random() < 0.3 ? "circle" : "rect",
+      life: 0
+    });
+  }
+  if (!confettiFrame) confettiFrame = requestAnimationFrame(drawConfetti);
+}
+
+function drawConfetti() {
+  const context = confettiCanvas.getContext("2d");
+  const ratio = window.devicePixelRatio || 1;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  confettiPieces.forEach((piece) => {
+    piece.life += 1;
+    piece.vy += 0.22;
+    piece.vx *= 0.985;
+    piece.vy = Math.min(piece.vy, 6);
+    piece.x += piece.vx + Math.sin(piece.life / 9) * 0.6;
+    piece.y += piece.vy;
+    piece.rotation += piece.spin;
+    context.save();
+    context.translate(piece.x, piece.y);
+    context.rotate(piece.rotation);
+    context.fillStyle = piece.color;
+    if (piece.shape === "circle") {
+      context.beginPath();
+      context.arc(0, 0, piece.size / 2.4, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.fillRect(-piece.size / 2, -piece.size / 4, piece.size, piece.size / 2);
+    }
+    context.restore();
+  });
+  confettiPieces = confettiPieces.filter((piece) => piece.y < window.innerHeight + 30 && piece.life < 420);
+  if (confettiPieces.length) {
+    confettiFrame = requestAnimationFrame(drawConfetti);
+  } else {
+    confettiFrame = null;
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  }
+}
+
+function burstFrom(element, count = 36) {
+  const rect = element?.getBoundingClientRect();
+  if (!rect) {
+    launchConfetti({ count });
+    return;
+  }
+  launchConfetti({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, count });
+}
+
+function celebrate() {
+  playCelebration();
+  launchConfetti({ count: 160, fromTop: true });
+  launchConfetti({ x: window.innerWidth * 0.2, y: window.innerHeight * 0.75, count: 50, spread: Math.PI * 0.5, power: 15 });
+  launchConfetti({ x: window.innerWidth * 0.8, y: window.innerHeight * 0.75, count: 50, spread: Math.PI * 0.5, power: 15 });
+}
+
+function updateSoundToggle() {
+  const button = document.querySelector("#sound-toggle");
+  if (!button) return;
+  button.setAttribute("aria-pressed", String(soundOn));
+  button.setAttribute("aria-label", soundOn ? "Bunyi permainan: hidup. Tekan untuk senyap." : "Bunyi permainan: senyap. Tekan untuk hidupkan.");
+  button.innerHTML = soundOn
+    ? '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M5 12h5l7-6v20l-7-6H5z"/><path d="M21.5 11.5a6 6 0 0 1 0 9M24.5 8a11 11 0 0 1 0 16"/></svg>'
+    : '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M5 12h5l7-6v20l-7-6H5z"/><path d="M21 12l7 8M28 12l-7 8"/></svg>';
+}
+
+function setupSoundToggle() {
+  const button = document.querySelector("#sound-toggle");
+  if (!button) return;
+  updateSoundToggle();
+  button.addEventListener("click", () => {
+    setSoundOn(!soundOn);
+    if (soundOn) playGameFeedback(true);
+  });
+}
+
+// Hand-drawn SVG icons (no emoji): consistent on every device and works offline.
+// Strokes use currentColor; parts with class "a" are filled with the icon's accent colour.
+const ICONS = {
+  rocket: ["#ff6b8b", '<path class="a" d="M16 3c5 3 7.5 8 7 13.5L20 21h-8l-3-4.5C8.5 11 11 6 16 3z"/><circle cx="16" cy="12" r="2.6" fill="#fff"/><path d="M12 19l-4.5 3.5 1-6.5M20 19l4.5 3.5-1-6.5"/><path d="M13.5 24.5c0 2 1.2 3.5 2.5 4.5 1.3-1 2.5-2.5 2.5-4.5" stroke="#f59f00"/>'],
+  count: ["#4cc9f0", '<rect class="a" x="4" y="4" width="24" height="24" rx="6"/><circle class="s" cx="10.5" cy="10.5" r="2.2"/><circle class="s" cx="16" cy="10.5" r="2.2"/><circle class="s" cx="21.5" cy="10.5" r="2.2"/><circle class="s" cx="10.5" cy="16" r="2.2"/><circle class="s" cx="16" cy="16" r="2.2"/><circle class="s" cx="10.5" cy="21.5" r="2.2"/>'],
+  plus: ["#34c47c", '<rect class="a" x="4" y="4" width="24" height="24" rx="8"/><path d="M16 10v12M10 16h12" stroke-width="3.2"/>'],
+  picture: ["#ffc93c", '<rect x="4" y="6" width="24" height="20" rx="4"/><circle class="a" cx="11" cy="12.5" r="2.6"/><path class="a" d="M5 24l7-7 5 5 3.5-3.5L27 25"/>'],
+  family: ["#ff9f80", '<circle class="a" cx="10" cy="9" r="3.6"/><circle class="a" cx="22" cy="9" r="3.6"/><circle class="a" cx="16" cy="17.5" r="2.8"/><path d="M4 25c0-4 2.6-7 6-7 1.4 0 2.6.4 3.5 1.2M28 25c0-4-2.6-7-6-7-1.4 0-2.6.4-3.5 1.2M11 28.5c0-3 2.2-5 5-5s5 2 5 5"/>'],
+  hand: ["#ffc93c", '<path class="a" d="M10 17V8a2 2 0 0 1 4 0v6.5M14 14V5.5a2 2 0 0 1 4 0V14M18 14V7a2 2 0 0 1 4 0v9.5c0 6-3 10.5-8 10.5-3.5 0-5.5-2-7-4.5l-3.2-5.6a2 2 0 0 1 3.4-2.1L10 17"/>'],
+  paw: ["#9b5de5", '<ellipse class="a" cx="16" cy="21.5" rx="6" ry="5"/><circle class="a" cx="7.5" cy="14" r="2.6"/><circle class="a" cx="12.5" cy="8.5" r="2.6"/><circle class="a" cx="19.5" cy="8.5" r="2.6"/><circle class="a" cx="24.5" cy="14" r="2.6"/>'],
+  shapes: ["#ff6b8b", '<circle class="a" cx="10" cy="10.5" r="5.5"/><rect x="17.5" y="5" width="10" height="10" rx="2" fill="#4cc9f0"/><path d="M16 18l6.5 10h-13z" fill="#ffc93c"/>'],
+  letters: ["#4cc9f0", '<rect class="a" x="3" y="5" width="26" height="22" rx="5"/><path d="M7.5 22l4.5-12 4.5 12M9 18h6" stroke-width="2.6"/><circle cx="22" cy="18.5" r="3.2" stroke-width="2.6"/><path d="M25.2 15v7" stroke-width="2.6"/>'],
+  quiz: ["#ffc93c", '<path class="a" d="M7 5h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H15l-6 5v-5H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z"/><path d="M13 11a3 3 0 1 1 4.2 2.8c-.8.3-1.2 1-1.2 1.8" stroke-width="2.6"/><circle class="s" cx="16" cy="18.6" r="1.3"/>'],
+  match: ["#34c47c", '<path d="M10 10l12 12M10 22l12-12" stroke-dasharray="2.5 3"/><circle class="a" cx="7" cy="10" r="3.4"/><circle class="a" cx="7" cy="22" r="3.4"/><circle cx="25" cy="10" r="3.4" fill="#4cc9f0"/><circle cx="25" cy="22" r="3.4" fill="#4cc9f0"/>'],
+  scroll: ["#ffc93c", '<rect class="a" x="7" y="4" width="18" height="24" rx="3"/><path d="M11 10.5h10M11 15.5h10M11 20.5h6"/>'],
+  book: ["#34c47c", '<path class="a" d="M16 8c-3-2-7-2.3-12-1.3v18c5-1 9-.7 12 1.3 3-2 7-2.3 12-1.3v-18C23 5.7 19 6 16 8z"/><path d="M16 8v18"/>'],
+  palette: ["#ff9f80", '<path class="a" d="M16 4C9 4 4 9 4 15.5S9 28 15 28c2 0 2.6-1.5 2-3s0-3 2-3h3c3.5 0 6-2.5 6-6C28 9 22.5 4 16 4z"/><circle cx="10" cy="13.5" r="1.9" fill="#ff6b8b"/><circle cx="14.5" cy="9" r="1.9" fill="#ffc93c"/><circle cx="20.5" cy="9.5" r="1.9" fill="#4cc9f0"/><circle cx="10.5" cy="19.5" r="1.9" fill="#34c47c"/>'],
+  vowel: ["#ff6b8b", '<circle class="a" cx="16" cy="16" r="12.5"/><text x="16" y="22" text-anchor="middle" font-family="Baloo 2, sans-serif" font-size="19" font-weight="800" fill="#2b2d42" stroke="none">a</text>'],
+  syllable: ["#4cc9f0", '<rect class="a" x="2.5" y="7" width="13.5" height="18" rx="4"/><rect x="16" y="7" width="13.5" height="18" rx="4" fill="#ffc93c"/><text x="9.25" y="21.5" text-anchor="middle" font-family="Baloo 2, sans-serif" font-size="15" font-weight="800" fill="#2b2d42" stroke="none">b</text><text x="22.75" y="21.5" text-anchor="middle" font-family="Baloo 2, sans-serif" font-size="15" font-weight="800" fill="#2b2d42" stroke="none">a</text>'],
+  pencil: ["#ffc93c", '<path class="a" d="M21 4.5l6.5 6.5L12 26.5 4 28l1.5-8z"/><path d="M18 7.5l6.5 6.5M5.5 20l6.5 6.5"/>'],
+  jawi: ["#9b5de5", '<rect class="a" x="3" y="5" width="26" height="22" rx="6"/><text x="16" y="21" text-anchor="middle" font-family="Geeza Pro, Noto Naskh Arabic, Georgia, serif" font-size="14" font-weight="700" fill="#fff" stroke="none">جاوي</text>'],
+  rhyme: ["#ff9f80", '<path class="a" d="M9 4l7 4v8l-7 4-7-4V8z"/><path d="M23 12l7 4v8l-7 4-7-4v-8z" fill="#ffc93c"/><path d="M14 18l4 2" stroke-width="2.6"/>'],
+  jawiVowel: ["#34c47c", '<circle class="a" cx="16" cy="16" r="12.5"/><text x="16" y="22.5" text-anchor="middle" font-family="Geeza Pro, Noto Naskh Arabic, Georgia, serif" font-size="17" font-weight="700" fill="#2b2d42" stroke="none">او</text>'],
+  letterMatch: ["#4cc9f0", '<rect class="a" x="2.5" y="6" width="11" height="13" rx="3"/><rect x="18.5" y="13" width="11" height="13" rx="3" fill="#ffc93c"/><text x="8" y="16.5" text-anchor="middle" font-family="Geeza Pro, Noto Naskh Arabic, Georgia, serif" font-size="10" font-weight="700" fill="#2b2d42" stroke="none">ب</text><text x="24" y="23.5" text-anchor="middle" font-family="Geeza Pro, Noto Naskh Arabic, Georgia, serif" font-size="10" font-weight="700" fill="#2b2d42" stroke="none">ب</text><path d="M13.5 12.5l5 7" stroke-dasharray="2 2.5"/>'],
+  gamepad: ["#9b5de5", '<path class="a" d="M9 9.5h14a6 6 0 0 1 6 6v1.5a5 5 0 0 1-9 3l-1.2-1.5h-5.6L12 20a5 5 0 0 1-9-3v-1.5a6 6 0 0 1 6-6z"/><path d="M9.5 13v5.5M6.8 15.8h5.4"/><circle class="s" cx="21" cy="14" r="1.4"/><circle class="s" cx="24" cy="17" r="1.4"/>']
+};
+
+function icon(name, extraClass = "") {
+  const [accent, body] = ICONS[name] || ICONS.picture;
+  return `<svg class="ui-icon${extraClass ? ` ${extraClass}` : ""}" viewBox="0 0 32 32" aria-hidden="true" focusable="false" style="--icon-accent: ${accent}">${body}</svg>`;
+}
+
+const matchGameIcons = {
+  "arabic-word-picture": "picture",
+  "family-color-fruits": "family",
+  "body-actions-animals": "hand",
+  "animal-movement": "paw",
+  "shape-object": "shapes",
+  "english-word-picture": "letters",
+  "bm-word-picture": "pencil",
+  "jawi-letter-match": "letterMatch"
+};
+
+const quizGames = [
+  { href: "#set-1-game", subject: "Campuran", icon: "rocket", title: "Misi Set 1", description: "12 cabaran ringkas Bahasa Melayu, English, Matematik, Sains, Jawi dan Bahasa Arab." },
+  { href: "#math-counting-game", subject: "Matematik", icon: "count", title: "Kira dan Pilih", description: "Kira gambar dan pilih jawapan yang betul daripada tiga pilihan." },
+  { href: "#math-addition-game", subject: "Matematik", icon: "plus", title: "Jom Tambah", description: "Tambah kumpulan objek dan pilih jawapan yang betul daripada tiga pilihan." },
+  { href: "#bm-word-game", subject: "Bahasa Melayu", icon: "book", title: "Pilih Perkataan", description: "Baca dua perkataan dan pilih yang betul bagi gambar." },
+  { href: "#bm-initial-game", subject: "Bahasa Melayu", icon: "letters", title: "Bunyi Awal", description: "Lihat gambar dan pilih huruf awal yang betul." },
+  { href: "#bm-vowel-game", subject: "Bahasa Melayu", icon: "vowel", title: "Vokal Awal", description: "Pilih huruf vokal a, e, i, o atau u di awal perkataan." },
+  { href: "#bm-syllable-game", subject: "Bahasa Melayu", icon: "syllable", title: "Suku Kata Awal", description: "Pilih suku kata awal seperti sa, ka, ba bagi gambar." },
+  { href: "#jawi-word-game", subject: "Jawi", icon: "jawi", title: "Baca Jawi", description: "Baca perkataan Jawi dan pilih gambar yang betul." },
+  { href: "#jawi-rhyme-game", subject: "Jawi", icon: "rhyme", title: "Suku Kata Akhir", description: "Cari perkataan Jawi yang berakhir dengan suku kata sama." },
+  { href: "#jawi-vowel-game", subject: "Jawi", icon: "jawiVowel", title: "Vokal Awal Jawi", description: "Pilih huruf vokal Jawi yang betul bagi setiap gambar." }
+];
+
+function getAllGames() {
+  const quiz = quizGames.map((game) => ({ ...game, type: "Kuiz" }));
+  const match = (content.exercises || []).map((exercise) => ({
+    href: `#word-match/${exercise.id}`,
+    icon: matchGameIcons[exercise.id] || "picture",
+    title: exercise.title,
+    subject: (exercise.subject || "Bahasa Arab").split("·")[0].trim(),
+    type: "Padanan"
+  }));
+  return [...quiz, ...match];
+}
+
+// Two other games to try next: same subject first, then same game type.
+function suggestGames(currentHref, amount = 2) {
+  const games = getAllGames();
+  const index = games.findIndex((game) => game.href === currentHref);
+  if (index < 0) return [];
+  const current = games[index];
+  const ordered = [...games.slice(index + 1), ...games.slice(0, index)];
+  const picks = ordered.filter((game) => game.subject === current.subject);
+  ordered.forEach((game) => {
+    if (game.type === current.type && !picks.includes(game)) picks.push(game);
+  });
+  return picks.slice(0, amount);
+}
+
+function renderGameSuggestions(currentHref) {
+  const games = suggestGames(currentHref);
+  if (!games.length) return "";
+  return `<nav class="game-suggestions" aria-label="Permainan lain">
+    <p class="game-suggestions-title">Cuba juga</p>
+    <div class="game-suggestions-list">
+      ${games.map((game, index) => `<a class="game-suggestion ${["sky", "sage"][index % 2]}" href="${escapeHtml(game.href)}">
+        <span class="game-suggestion-icon" aria-hidden="true">${icon(game.icon)}</span>
+        <span class="game-suggestion-text"><strong>${escapeHtml(game.title)}</strong><small>${escapeHtml(game.subject)} · ${escapeHtml(game.type)}</small></span>
+        <span class="game-suggestion-arrow" aria-hidden="true">→</span>
+      </a>`).join("")}
+    </div>
+  </nav>`;
+}
+
+function renderGameLaunch(game, index) {
+  const tone = ["peach", "sky", "sage"][index % 3];
+  return `<a class="game-launch ${tone}" href="${escapeHtml(game.href)}">
+    <span class="game-launch-icon" aria-hidden="true">${icon(game.icon)}</span>
+    <h2>${escapeHtml(game.title)}</h2>
+    <p>${escapeHtml(game.description)}</p>
+    <span class="game-launch-arrow" aria-hidden="true">→</span>
+  </a>`;
 }
 
 function renderHome() {
@@ -967,8 +1490,8 @@ function renderHome() {
       </button>
     </section>
     <div class="home-tabs" role="tablist" aria-label="Pilih bahagian utama">
-      <button class="home-tab" id="home-tab-learn" type="button" role="tab" aria-controls="home-panel-learn" data-home-tab="learn">Belajar</button>
-      <button class="home-tab" id="home-tab-games" type="button" role="tab" aria-controls="home-panel-games" data-home-tab="games">Games</button>
+      <button class="home-tab" id="home-tab-learn" type="button" role="tab" aria-controls="home-panel-learn" data-home-tab="learn">${icon("book", "tab-icon")} Belajar</button>
+      <button class="home-tab" id="home-tab-games" type="button" role="tab" aria-controls="home-panel-games" data-home-tab="games">${icon("gamepad", "tab-icon")} Jom Main</button>
     </div>
     <section class="home-tab-panel" id="home-panel-learn" role="tabpanel" aria-labelledby="home-tab-learn">
       <div class="section-heading">
@@ -979,33 +1502,30 @@ function renderHome() {
         ${content.topics.map(renderTopicCard).join("")}
       </div>
     </section>
-    <section class="home-tab-panel" id="home-panel-games" role="tabpanel" aria-labelledby="home-tab-games" aria-label="Games">
-      <div class="section-heading"><h2>Games</h2></div>
-      <div class="game-launch-list" aria-label="Senarai games">
-        <a class="game-launch peach" href="#set-1-game">
-          <span class="game-launch-icon" aria-hidden="true">✦</span>
-          <h2>Misi Set 1</h2>
-          <p>12 cabaran ringkas Bahasa Melayu, English, Matematik, Sains, Jawi dan Bahasa Arab.</p>
-          <span class="game-launch-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="game-launch sky" href="#math-counting-game">
-          <span class="game-launch-icon" aria-hidden="true">1·2</span>
-          <h2>Kira dan Pilih</h2>
-          <p>Kira gambar dan pilih jawapan yang betul daripada tiga pilihan.</p>
-          <span class="game-launch-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="game-launch sage" href="#math-addition-game">
-          <span class="game-launch-icon" aria-hidden="true">＋</span>
-          <h2>Jom Tambah</h2>
-          <p>Tambah kumpulan objek dan pilih jawapan yang betul daripada tiga pilihan.</p>
-          <span class="game-launch-arrow" aria-hidden="true">→</span>
-        </a>
-        ${content.exercises.map((exercise, index) => `<a class="game-launch ${index % 3 === 0 ? "sky" : index % 3 === 1 ? "sage" : "peach"}" href="#word-match/${escapeHtml(exercise.id)}">
-          <span class="game-launch-icon" aria-hidden="true">${index === 0 ? "↔" : "✦"}</span>
-          <h2>${escapeHtml(exercise.title)}</h2>
-          <p>${escapeHtml(exercise.description)}</p>
-          <span class="game-launch-arrow" aria-hidden="true">→</span>
-        </a>`).join("")}
+    <section class="home-tab-panel" id="home-panel-games" role="tabpanel" aria-labelledby="home-tab-games" aria-label="Jom main">
+      <div class="section-heading"><h2>Jom main!</h2></div>
+      <div class="games-layout">
+        <div class="games-side-tabs" role="tablist" aria-label="Pilih jenis permainan" aria-orientation="vertical">
+          <button class="games-side-tab" id="game-tab-quiz" type="button" role="tab" aria-controls="game-panel-quiz" data-game-tab="quiz">
+            <span class="games-side-icon" aria-hidden="true">${icon("quiz")}</span><span><strong>Kuiz</strong><small>${quizGames.length} permainan</small></span>
+          </button>
+          <button class="games-side-tab" id="game-tab-match" type="button" role="tab" aria-controls="game-panel-match" data-game-tab="match">
+            <span class="games-side-icon" aria-hidden="true">${icon("match")}</span><span><strong>Padanan</strong><small>${content.exercises.length} permainan</small></span>
+          </button>
+        </div>
+        <div class="games-side-panels">
+          <div class="game-launch-list" id="game-panel-quiz" role="tabpanel" aria-labelledby="game-tab-quiz">
+            ${quizGames.map((game, index) => renderGameLaunch(game, index)).join("")}
+          </div>
+          <div class="game-launch-list" id="game-panel-match" role="tabpanel" aria-labelledby="game-tab-match">
+            ${content.exercises.map((exercise, index) => renderGameLaunch({
+              href: `#word-match/${exercise.id}`,
+              icon: matchGameIcons[exercise.id] || "picture",
+              title: exercise.title,
+              description: exercise.description
+            }, index)).join("")}
+          </div>
+        </div>
       </div>
     </section>`;
   const homeTabs = [...document.querySelectorAll("[data-home-tab]")];
@@ -1030,6 +1550,26 @@ function renderHome() {
     });
   });
   activateHomeTab(activeHomeTab);
+  const gameTabs = [...document.querySelectorAll("[data-game-tab]")];
+  const activateGameTab = (tab, focus = false) => {
+    activeGameTab = tab;
+    gameTabs.forEach((button) => {
+      const selected = button.dataset.gameTab === tab;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.querySelector(`#game-panel-${button.dataset.gameTab}`).hidden = !selected;
+    });
+    if (focus) document.querySelector(`[data-game-tab="${tab}"]`)?.focus();
+  };
+  gameTabs.forEach((button, index) => {
+    button.addEventListener("click", () => activateGameTab(button.dataset.gameTab));
+    button.addEventListener("keydown", (event) => {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      activateGameTab(gameTabs[(index + 1) % gameTabs.length].dataset.gameTab, true);
+    });
+  });
+  activateGameTab(activeGameTab);
   document.querySelector("#home-quote-audio")?.addEventListener("click", playHomeQuote);
 }
 
@@ -1037,7 +1577,7 @@ function renderTopicCard(topic) {
   const done = topicProgress(topic);
   return `<a class="topic-card ${escapeHtml(topic.tone)}" href="#${escapeHtml(topic.id)}">
     <div>
-      <span class="topic-icon" aria-hidden="true">${escapeHtml(topic.icon)}</span>
+      <span class="topic-icon" aria-hidden="true">${icon(topic.icon)}</span>
       <h3>${escapeHtml(topic.title)}</h3>
       <p>${escapeHtml(topic.description)}</p>
     </div>
@@ -1132,7 +1672,7 @@ function renderLesson(topic, item) {
     ? `<div class="detail-visual has-image${topic.id === "family" || topic.id === "body" ? " family-visual" : ""}"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" width="768" height="960" /></div>`
     : item.accent
       ? `<div class="detail-visual" style="background: ${escapeHtml(item.accent)}"><div class="color-swatch" style="background: ${escapeHtml(item.accent)}"></div></div>`
-      : `<div class="detail-visual"><div class="visual-placeholder"><div class="large-arabic" lang="ar">${escapeHtml(item.arabic || "")}</div><p>Ruang untuk kad pembelajaran akan diisi dalam fasa kandungan.</p></div></div>`;
+      : `<div class="detail-visual"><div class="visual-placeholder"><div class="large-arabic" lang="ar">${escapeHtml(item.arabic || "")}</div><p>Baca perlahan-lahan bersama ibu atau ayah. 🌟</p></div></div>`;
   const arabicMarkup = item.audio
     ? `<button class="arabic-audio" id="arabic-audio-button" type="button" lang="ar" aria-label="Dengar bacaan ${escapeHtml(item.title)}">${escapeHtml(item.arabic || "")}</button>`
     : `<p class="arabic-text" lang="ar">${escapeHtml(item.arabic || "")}</p>`;
@@ -1176,10 +1716,10 @@ function toggleRevised(itemId, topic) {
 
 function speakArabic(text, label, fallbackText = text, button = document.querySelector("#speak-button"), idleLabel = "◖ Dengar sebutan") {
   if (!("speechSynthesis" in window)) {
-    window.alert("Suara Arab tidak disokong oleh pelayar ini.");
+    showAudioError(button, idleLabel);
     return;
   }
-  window.speechSynthesis.cancel();
+  stopAllAudio();
   const arabicVoice = getArabicVoice();
   const utterance = new SpeechSynthesisUtterance(arabicVoice ? text : fallbackText);
   if (arabicVoice) {
@@ -1194,7 +1734,10 @@ function speakArabic(text, label, fallbackText = text, button = document.querySe
   utterance.pitch = 1;
   utterance.onstart = () => { if (button) button.textContent = `◖ Mendengar ${label}`; };
   utterance.onend = () => { if (button) button.textContent = idleLabel; };
-  utterance.onerror = () => showAudioError(button, idleLabel);
+  utterance.onerror = (event) => {
+    if (isSpeechInterrupted(event)) { if (button) button.textContent = idleLabel; return; }
+    showAudioError(button, idleLabel);
+  };
   window.speechSynthesis.speak(utterance);
 }
 
@@ -1202,19 +1745,23 @@ function playHomeQuote() {
   const button = document.querySelector("#home-quote-audio");
   if (!button) return;
   const files = ["assets/audio/home/dua-ilmu-ar.mp3", "assets/audio/home/dua-ilmu-ms.mp3"];
+  stopAllAudio();
+  const token = audioToken;
   let index = 0;
   const playNext = () => {
+    if (token !== audioToken) return;
     if (index >= files.length) {
       button.classList.remove("is-playing");
       return;
     }
-    const audio = new Audio(files[index]);
+    const audio = createAudio(files[index]);
     audio.playbackRate = 0.75;
     index += 1;
     button.classList.add("is-playing");
     audio.addEventListener("ended", playNext, { once: true });
-    audio.addEventListener("error", () => { button.classList.remove("is-playing"); }, { once: true });
-    audio.play().catch(() => { button.classList.remove("is-playing"); });
+    const fail = () => { if (token === audioToken) button.classList.remove("is-playing"); };
+    audio.addEventListener("error", fail, { once: true });
+    audio.play().catch(fail);
   };
   playNext();
 }
@@ -1231,25 +1778,27 @@ function playArabic(item) {
     speakArabic(item.arabic, item.title);
     return;
   }
+  stopAllAudio();
+  const token = audioToken;
   let audioIndex = 0;
   const playNextAudio = () => {
+    if (token !== audioToken) return;
     if (audioIndex >= audioFiles.length) {
       button.textContent = idleLabel;
       return;
     }
-    const audio = new Audio(audioFiles[audioIndex]);
+    const audio = createAudio(audioFiles[audioIndex]);
     audio.playbackRate = 0.75;
     button.textContent = `◖ Mendengar ${item.title}`;
     audioIndex += 1;
     audio.addEventListener("ended", playNextAudio, { once: true });
-    audio.addEventListener("error", () => {
+    const fail = () => {
+      if (token !== audioToken) return;
       if (audioIndex < audioFiles.length) playNextAudio();
       else button.textContent = idleLabel;
-    }, { once: true });
-    audio.play().catch(() => {
-      if (audioIndex < audioFiles.length) playNextAudio();
-      else button.textContent = idleLabel;
-    });
+    };
+    audio.addEventListener("error", fail, { once: true });
+    audio.play().catch(fail);
   };
   playNextAudio();
 }
@@ -1285,11 +1834,11 @@ function renderRoute() {
   const [topicId, lessonId] = window.location.hash.slice(1).split("/");
   const route = topicId || "home";
   const requestedWordMatchExerciseId = topicId === "word-match" ? lessonId || "arabic-word-picture" : null;
-  const isMathGame = topicId === "math-counting-game" || topicId === "math-addition-game";
+  const isMathGame = isQuizGameRoute(topicId);
   const enteringGame = (route === "set-1-game" || isMathGame) && activeRoute !== route;
   const enteringWordMatch = route === "word-match" && activeRoute !== route;
   activeRoute = route;
-  if (route !== "word-match") stopWordMatchAudio();
+  stopAllAudio();
   if (enteringGame) gameSession = null;
   if (enteringWordMatch) wordMatchSession = null;
   if (topicId === "set-1-game") {
@@ -1324,11 +1873,12 @@ async function start() {
     const response = await fetch("assets/data/content.json");
     if (!response.ok) throw new Error("Content could not be loaded");
     content = await response.json();
+    setupSoundToggle();
     window.addEventListener("hashchange", renderRoute);
     window.addEventListener("resize", drawWordMatchConnections);
     renderRoute();
   } catch (error) {
-    app.innerHTML = `<div class="empty-state"><h2>Belum dapat dibuka</h2><p>Pastikan aplikasi dibuka melalui GitHub Pages atau pelayan web tempatan.</p></div>`;
+    app.innerHTML = `<div class="empty-state"><div class="empty-emoji" aria-hidden="true">🙈</div><h2>Alamak, belum dapat dibuka</h2><p>Minta ibu atau ayah cuba sekali lagi.</p><button class="button" type="button" onclick="location.reload()">↻ Cuba lagi</button></div>`;
     console.error(error);
   }
 }

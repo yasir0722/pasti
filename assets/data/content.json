@@ -5,7 +5,7 @@
       "title": "Hadis",
       "eyebrow": "Hafalan harian",
       "description": "20 hadis pendek untuk dibaca dan dihafal bersama.",
-      "icon": "✦",
+      "icon": "scroll",
       "tone": "peach",
       "items": [
         { "id": "hadis-01", "number": 1, "title": "Sebaik-Baik Amalan", "arabic": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ", "translation": "Sesungguhnya amalan itu dinilai dengan niat.", "image": "assets/images/hadis/hadis01.jpg", "audio": "assets/audio/hadis/hadis-01.mp3", "introAudio": "assets/audio/hadis/hadis-01-ms.mp3" },
@@ -35,7 +35,7 @@
       "title": "Quran",
       "eyebrow": "Juz 30",
       "description": "Surah pilihan untuk dibaca dan diulang bersama.",
-      "icon": "☾",
+      "icon": "book",
       "tone": "sage",
       "items": [
         { "id": "an-nas", "number": 1, "title": "An-Nas", "arabic": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ", "translation": "Katakanlah: Aku berlindung kepada Tuhan manusia.", "accent": "#b7d8c4" },
@@ -49,7 +49,7 @@
       "title": "Warna Arab",
       "eyebrow": "Bahasa Arab",
       "description": "Kenali warna dalam bahasa Arab dengan suara.",
-      "icon": "●",
+      "icon": "palette",
       "tone": "sky",
       "items": [
         { "id": "ahmar", "number": 1, "title": "Merah", "arabic": "أَحْمَرُ", "transliteration": "Ahmar", "translation": "Merah", "accent": "#e17b72", "audio": "assets/audio/colors/ahmar.mp3" },
@@ -67,7 +67,7 @@
       "title": "Anggota Keluarga Arab",
       "eyebrow": "Bahasa Arab",
       "description": "Kenali anggota keluarga dalam bahasa Arab dengan suara.",
-      "icon": "⌂",
+      "icon": "family",
       "tone": "peach",
       "items": [
         { "id": "family-grandfather", "number": 1, "title": "Datuk", "arabic": "جَدٌّ", "transliteration": "Jaddun", "pronunciation": "jaddun", "translation": "Datuk", "image": "assets/images/family/family-grandfather.png", "audio": "assets/audio/family/family-grandfather-ar.mp3", "introAudio": "assets/audio/family/family-grandfather-ms.mp3" },
@@ -83,7 +83,7 @@
       "title": "Anggota Badan Arab",
       "eyebrow": "Bahasa Arab",
       "description": "Kenali anggota badan dalam bahasa Arab dengan suara.",
-      "icon": "✋",
+      "icon": "hand",
       "tone": "sky",
       "items": [
         { "id": "body-eye", "number": 1, "title": "Mata", "arabic": "عَيْنٌ", "transliteration": "Ainun", "pronunciation": "ainun", "translation": "Mata", "image": "assets/images/body/body-eye.png", "audio": "assets/audio/body/body-eye-ar.mp3", "introAudio": "assets/audio/body/body-eye-ms.mp3" },
@@ -310,6 +310,59 @@
               { "id": "mango", "word": "mango", "meaning": "mangga", "emoji": "🥭" },
               { "id": "nose", "word": "nose", "meaning": "hidung", "emoji": "👃" },
               { "id": "door", "word": "door", "meaning": "pintu", "emoji": "🚪" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bm-word-picture",
+        "title": "Padankan Perkataan Melayu",
+        "description": "Padankan 6 perkataan Bahasa Melayu dengan gambar yang betul.",
+        "subject": "Bahasa Melayu · Aktiviti padanan",
+        "instructions": "Tekan perkataan untuk dengar, kemudian padankan dengan gambar yang betul. Pada telefon, sentuh perkataan kemudian sentuh gambarnya.",
+        "language": "ms",
+        "wordLabel": "Perkataan",
+        "pictureLabel": "Gambar",
+        "largePictures": true,
+        "categories": [
+          {
+            "id": "bm-words",
+            "title": "Padankan perkataan",
+            "tone": "green",
+            "items": [
+              { "id": "jam", "word": "jam", "meaning": "jam", "emoji": "⏰" },
+              { "id": "topi", "word": "topi", "meaning": "topi", "emoji": "👒" },
+              { "id": "kek", "word": "kek", "meaning": "kek", "emoji": "🎂" },
+              { "id": "beg", "word": "beg", "meaning": "beg", "emoji": "🎒" },
+              { "id": "bas", "word": "bas", "meaning": "bas", "emoji": "🚌" },
+              { "id": "pen", "word": "pen", "meaning": "pen", "emoji": "🖊️" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "jawi-letter-match",
+        "title": "Padankan Huruf Jawi",
+        "description": "Padankan 8 huruf Jawi dengan huruf yang sama.",
+        "subject": "Jawi · Aktiviti padanan",
+        "instructions": "Tekan satu huruf, kemudian tekan huruf yang sama di sebelah kanan. Boleh juga seret huruf ke pasangannya.",
+        "language": "ar",
+        "wordLabel": "Huruf",
+        "pictureLabel": "Huruf sama",
+        "categories": [
+          {
+            "id": "jawi-letters",
+            "title": "Huruf yang sama",
+            "tone": "cyan",
+            "items": [
+              { "id": "alif", "word": "ا", "meaning": "huruf alif", "emoji": "ا" },
+              { "id": "ba", "word": "ب", "meaning": "huruf ba", "emoji": "ب" },
+              { "id": "ta", "word": "ت", "meaning": "huruf ta", "emoji": "ت" },
+              { "id": "jim", "word": "ج", "meaning": "huruf jim", "emoji": "ج" },
+              { "id": "dal", "word": "د", "meaning": "huruf dal", "emoji": "د" },
+              { "id": "ra", "word": "ر", "meaning": "huruf ra", "emoji": "ر" },
+              { "id": "ca", "word": "چ", "meaning": "huruf ca", "emoji": "چ" },
+              { "id": "pa", "word": "ڤ", "meaning": "huruf pa", "emoji": "ڤ" }
             ]
           }
         ]
