@@ -1855,7 +1855,8 @@ function trackScreen() {
   const path = `${window.location.pathname}${window.location.hash || "#home"}`;
   if (path === lastTrackedPath) return;
   lastTrackedPath = path;
-  const heading = app.querySelector("h1")?.textContent?.trim();
+  const isHome = !window.location.hash || window.location.hash === "#home";
+  const heading = isHome ? "Utama" : app.querySelector("h1")?.textContent?.trim();
   sendAnalytics({ path, title: heading ? `${heading} | Pasti` : document.title });
 }
 
