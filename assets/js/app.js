@@ -658,6 +658,7 @@ function renderSetOneGameResult() {
       </article>
     </section>`;
   document.querySelector("#game-play-again")?.addEventListener("click", restartCurrentQuiz);
+  trackGameFinished(gameSession.id === "set-1" ? "#set-1-game" : `#${gameSession.id}`, gameSession.title || gameSession.id);
   celebrate();
 }
 
@@ -1122,6 +1123,7 @@ function renderWordMatchResult() {
       </article>
     </section>`;
   document.querySelector("#word-match-play-again")?.addEventListener("click", () => startWordMatchGame(exercise.id));
+  trackGameFinished(`#word-match/${exercise.id}`, exercise.title || exercise.id);
   celebrate();
 }
 
@@ -1830,6 +1832,37 @@ if ("speechSynthesis" in window) {
   });
 }
 
+// Visit counting (GoatCounter). The app switches screens with "#" links,
+// so each screen is sent as its own page and finished games as events.
+let pendingAnalytics = [];
+let lastTrackedPath = "";
+
+function sendAnalytics(payload) {
+  if (window.goatcounter?.count) window.goatcounter.count(payload);
+  else pendingAnalytics.push(payload);
+}
+
+function flushAnalytics() {
+  if (!window.goatcounter?.count) return;
+  const queued = pendingAnalytics;
+  pendingAnalytics = [];
+  queued.forEach((payload) => window.goatcounter.count(payload));
+}
+
+document.getElementById("goatcounter-script")?.addEventListener("load", flushAnalytics);
+
+function trackScreen() {
+  const path = `${window.location.pathname}${window.location.hash || "#home"}`;
+  if (path === lastTrackedPath) return;
+  lastTrackedPath = path;
+  const heading = app.querySelector("h1")?.textContent?.trim();
+  sendAnalytics({ path, title: heading ? `${heading} | Pasti` : document.title });
+}
+
+function trackGameFinished(gameHref, title) {
+  sendAnalytics({ path: `selesai-${gameHref.replace(/^#/, "").replace(/\//g, "-")}`, title: `Selesai: ${title}`, event: true });
+}
+
 function renderRoute() {
   const [topicId, lessonId] = window.location.hash.slice(1).split("/");
   const route = topicId || "home";
@@ -1867,6 +1900,7 @@ function renderRoute() {
   }
   app.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
+  trackScreen();
 }
 
 async function start() {
