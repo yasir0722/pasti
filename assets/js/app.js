@@ -1485,6 +1485,7 @@ function renderHome() {
         <p class="eyebrow">Selamat datang ke Pasti</p>
         <h1>Belajar sedikit,<br />ingat lebih lama.</h1>
         <p class="intro">Ruang kecil untuk anak mengulang Hadis, Quran, dan bahasa Arab bersama ibu atau ayah.</p>
+        <div class="install-slot" id="install-slot"></div>
       </div>
       <button class="hero-note audio-card" id="home-quote-audio" type="button" aria-label="Dengar doa dan terjemahan">
         <span aria-hidden="true">رَبِّ زِدْنِي عِلْمًا</span>
@@ -1573,6 +1574,7 @@ function renderHome() {
   });
   activateGameTab(activeGameTab);
   document.querySelector("#home-quote-audio")?.addEventListener("click", playHomeQuote);
+  updateInstallSlot();
 }
 
 function renderTopicCard(topic) {
@@ -1904,12 +1906,65 @@ function renderRoute() {
   trackScreen();
 }
 
+// Install on phone: Android/Chrome gives an install prompt we can trigger;
+// iPhone/iPad Safari needs Share → Add to Home Screen, so we show a hint.
+let installPrompt = null;
+
+function isInstalledApp() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function isAppleMobile() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function updateInstallSlot() {
+  const slot = document.querySelector("#install-slot");
+  if (!slot) return;
+  if (isInstalledApp() || (!installPrompt && !isAppleMobile())) {
+    slot.innerHTML = "";
+    return;
+  }
+  slot.innerHTML = `
+    <button class="button install-button" id="install-app" type="button">📲 Pasang di telefon</button>
+    <p class="install-hint" id="install-hint" hidden>Tekan butang <strong>Kongsi</strong> <span aria-hidden="true">⬆️</span> di Safari, kemudian pilih <strong>Tambah ke Skrin Utama</strong>.</p>`;
+  slot.querySelector("#install-app").addEventListener("click", async () => {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = null;
+      prompt.prompt();
+      await prompt.userChoice.catch(() => null);
+      updateInstallSlot();
+      return;
+    }
+    const hint = slot.querySelector("#install-hint");
+    hint.hidden = !hint.hidden;
+  });
+}
+
+function setupInstall() {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    updateInstallSlot();
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    updateInstallSlot();
+    sendAnalytics({ path: "dipasang", title: "App dipasang", event: true });
+  });
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker", error));
+  }
+}
+
 async function start() {
   try {
     const response = await fetch("assets/data/content.json");
     if (!response.ok) throw new Error("Content could not be loaded");
     content = await response.json();
     setupSoundToggle();
+    setupInstall();
     window.addEventListener("hashchange", renderRoute);
     window.addEventListener("resize", drawWordMatchConnections);
     renderRoute();
